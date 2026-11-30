@@ -4,7 +4,7 @@ name: Ultgram Beta 3.4.19 Media Regression Recovery FOSS ARM64
 # Preflight: broad owned-settings and native proxy source contracts passed. Ordinary source commits run fast checks only.
 on:
   push:
-    branches: [feature/beta01-privacy-media, feature/beta01-quality-trim, feature/beta01-navigation-message-polish, feature/auto-video-link-downloads]
+    branches: [feature/beta01-privacy-media, feature/beta01-quality-trim, feature/beta01-navigation-message-polish, feature/auto-video-link-downloads, feature/ys-core-030-diagnostics]
     paths:
       - '.github/workflows/android-beta.yml'
       - 'video/**'
@@ -16,6 +16,7 @@ on:
       - 'settings/tests/test_link_sanitizer_integration.py'
       - 'settings/src/com/yooshastan/ultmessenger/settings/UltSettingsActivity.java'
       - 'settings/src/com/yooshastan/ultmessenger/settings/UltVideoLinksSettingsActivity.java'
+      - 'settings/src/com/yooshastan/ultmessenger/settings/UltDownloadsActivity.java'
       - 'settings/tests/test_integration.py'
       - 'scripts/integrate-ult-settings.py'
       - 'tests/test_beta01_privacy_media.py'
