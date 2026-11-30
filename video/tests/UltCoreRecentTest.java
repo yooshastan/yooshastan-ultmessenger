@@ -11,6 +11,17 @@ public final class UltCoreRecentTest {
         r.record(2,500,600,"cancel_requested");
         expect(r.fields(2,601).contains("last_job_outcome=cancel_requested"));
         r.record(2,700,800,"https://private");
-        expect(!r.fields(2,801).contains("https"));
+        expect(r.fields(2,801).contains("last_job_outcome=unknown"));
+        r.record(2,900,901,"saved_local");
+        expect(r.fields(2,900).contains("last_job_outcome=unknown"));
+        r.record(2,1000,1001,"saved_local");
+        r.record(2,999,1002,"saved_local");
+        expect(r.fields(2,1003).contains("last_job_outcome=unknown"));
+        r.record(2,1100,1101,"saved_local");
+        r.record(0,1200,1201,"saved_local");
+        expect(r.fields(2,1202).contains("last_job_outcome=unknown"));
+        r.record(3,1300,1301,"blocked_before_work");
+        expect(r.fields(3,301301).contains("last_job_outcome=blocked_before_work"));
+        expect(r.fields(3,301302).contains("last_job_outcome=unknown"));
     }
 }
