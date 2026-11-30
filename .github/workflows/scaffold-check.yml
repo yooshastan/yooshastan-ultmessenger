@@ -227,3 +227,24 @@ jobs:
           java -cp "$classes" UltExtractorPolicyTest
           javac -d "$classes" video/src/com/yooshastan/ultmessenger/video/UltMediaOptions.java video/tests/UltMediaOptionsTest.java
           java -cp "$classes" UltMediaOptionsTest
+
+      - name: YS Core 0.4.0 — fast source and JVM verification, no Android build
+        if: github.ref == 'refs/heads/feature/ys-core-040-activity' || github.head_ref == 'feature/ys-core-040-activity'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/integrate-video-links.py scripts/prepare-foss-unsigned-release.py
+          for suite in chat conversation settings proxy video; do
+            python3 -m unittest discover -s "$suite/tests" -p 'test_*.py' -v
+          done
+          classes="$(mktemp -d)"
+          trap 'rm -rf "$classes"' EXIT
+          javac -d "$classes" video/src/com/yooshastan/ultmessenger/video/UltCoreRecent.java video/tests/UltCoreRecentTest.java
+          java -cp "$classes" com.yooshastan.ultmessenger.video.UltCoreRecentTest
+          javac -d "$classes" video/src/com/yooshastan/ultmessenger/video/UltVideoFailure.java video/tests/UltVideoFailureTest.java
+          java -cp "$classes" UltVideoFailureTest
+          javac -d "$classes" settings/src/com/yooshastan/ultmessenger/settings/UltLinkSanitizerPolicy.java video/src/com/yooshastan/ultmessenger/video/UltVideoLinkRules.java settings/tests/UltLinkSanitizerPolicyTest.java video/tests/UltVideoLinkRulesTest.java
+          java -cp "$classes" UltLinkSanitizerPolicyTest
+          java -cp "$classes" UltVideoLinkRulesTest
+          javac -d "$classes" video/src/com/yooshastan/ultmessenger/video/UltExtractorPolicy.java video/tests/UltExtractorPolicyTest.java
+          java -cp "$classes" UltExtractorPolicyTest

@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   build-unsigned:
-    if: github.repository == 'yooshastan/yooshastan-ultmessenger' && (github.ref == 'refs/heads/main' || (github.event_name == 'push' && (github.ref == 'refs/heads/feature/beta03-signing-prep' || github.ref == 'refs/heads/feature/auto-video-link-downloads' || github.ref == 'refs/heads/feature/beta03-4-18-release-extractor-hotfix' || github.ref == 'refs/heads/feature/ys-core-030-diagnostics')))
+    if: github.repository == 'yooshastan/yooshastan-ultmessenger' && (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/ys-core-040-activity') || (github.event_name == 'push' && (github.ref == 'refs/heads/feature/beta03-signing-prep' || github.ref == 'refs/heads/feature/auto-video-link-downloads' || github.ref == 'refs/heads/feature/beta03-4-18-release-extractor-hotfix' || github.ref == 'refs/heads/feature/ys-core-030-diagnostics')))
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
