@@ -132,6 +132,7 @@ def integrate(root: Path) -> None:
     models = {name: (source / name).read_bytes()
               for name in ("UltVideoLinkRules.java", "UltVideoAutoSave.java", "UltVideoSiteDownloader.java",
                            "UltVideoChatPost.java", "UltVideoFailure.java", "UltCoreRecent.java", "UltExtractorPolicy.java",
+                           "UltResearchRecorder.java", "UltResearchRecord.java", "UltResearchBuild.java", "ResearchRetention.java", "ResearchControlActivity.java",
                            "UltExtractorMaintenance.java", "UltMediaOptions.java", "UltManualMediaMenu.java", "UltChatMediaDraft.java")}
     install_icons(root)
     chat_file.write_text(chat_new, encoding="utf-8")
