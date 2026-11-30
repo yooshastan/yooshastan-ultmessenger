@@ -46,6 +46,8 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
     private final int account;
     private static final java.util.concurrent.ConcurrentHashMap<String, SiteJob> SITE_JOBS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final int MAX_SITE_JOBS = 24;
+    private static final UltCoreRecent[] CORE_RECENT = new UltCoreRecent[UserConfig.MAX_ACCOUNT_COUNT];
+    static { for(int a=0;a<CORE_RECENT.length;a++) CORE_RECENT[a]=new UltCoreRecent(); }
     private static final class SiteJob {
         final int account;
         final String key, source;
@@ -188,11 +190,13 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
         }
         // Concurrent map iteration is not atomic. Reject impossible counts.
         if (active+queued+cancelling>MAX_SITE_JOBS) active=queued=cancelling=-1;
-        return "schema=ys-core-app-v1\napp=ultgram\nwall_ms="+System.currentTimeMillis()
-                +"\nelapsed_ms="+android.os.SystemClock.elapsedRealtime()
+        final long now=android.os.SystemClock.elapsedRealtime();
+        return "schema=ys-core-app-v2\napp=ultgram\nwall_ms="+System.currentTimeMillis()
+                +"\nelapsed_ms="+now
                 +"\nscope=selected_account_website_queue\nactive="+active
                 +"\nqueued="+queued+"\ncancelling="+cancelling
-                +"\nstrict_requested="+strictModeRequested()+"\n";
+                +"\nstrict_requested="+strictModeRequested()
+                +CORE_RECENT[account].fields(UserConfig.getInstance(account).getClientUserId(),now);
     }
 
     public static String siteQueueSummary(int account) {
@@ -244,22 +248,31 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
         SiteJob job = new SiteJob(account, key, UltVideoLinkRules.sourceCategory(url), options);
         SITE_JOBS.put(key, job);
         EXECUTOR.execute(() -> {
+            final long coreStart=android.os.SystemClock.elapsedRealtime();
+            String coreOutcome="not_saved";
             try {
                 job.running = true;
                 String reason = requestBlockReason(account, options.manual, ownerId, job.cancelled);
-                if (reason != null) { noteResult(account, "Not started: " + reason); return; }
+                if (reason != null) { coreOutcome="blocked_before_work"; noteResult(account, "Not started: " + reason); return; }
                 noteAttempt(account, url);
                 RETRIES.remove(account);
                 noteResult(account, "Starting on-device site extractor");
                 if (UltVideoSiteDownloader.download(ApplicationLoader.applicationContext, account,
                         url, dialogId, original, outgoingLink, options, ownerId, job.cancelled, target)) {
+                    coreOutcome="saved_local";
                     markSiteCompleted(account, key); // local save confirmed, not Telegram delivery
                 } else if (!options.toChat && !job.cancelled.get() && ownerId == UserConfig.getInstance(account).getClientUserId()
                         && (options.manual || isEnabled(account))) {
                     RETRIES.put(account, new RetryTicket(url, key, options, ownerId));
                 }
             } catch (Exception ignored) { noteResult(account, "Failed to process site media"); }
-            finally { SITE_JOBS.remove(key, job); IN_FLIGHT.remove(key); }
+            finally {
+                if(ownerId!=0 && ownerId==UserConfig.getInstance(account).getClientUserId()) {
+                    if(!"saved_local".equals(coreOutcome) && job.cancelled.get()) coreOutcome="cancel_requested";
+                    CORE_RECENT[account].record(ownerId,coreStart,android.os.SystemClock.elapsedRealtime(),coreOutcome);
+                }
+                SITE_JOBS.remove(key, job); IN_FLIGHT.remove(key);
+            }
         });
         return "Queued " + (options.audio ? options.audioFormat.toUpperCase(Locale.US) : "video");
     }
