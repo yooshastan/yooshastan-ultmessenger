@@ -177,6 +177,24 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
         scheduleSite(account, ticket.url, ticket.key, 0L, null, false, ticket.options, ticket.ownerId, null);
     }
 
+    /** Explicit, selected-account website queue snapshot; never exports jobs or identifiers. */
+    public static String coreSnapshot(int account) {
+        int active=0, queued=0, cancelling=0;
+        for (SiteJob job : SITE_JOBS.values()) {
+            if (job.account != account) continue;
+            if (job.cancelled.get()) cancelling++;
+            else if (job.running) active++;
+            else queued++;
+        }
+        // Concurrent map iteration is not atomic. Reject impossible counts.
+        if (active+queued+cancelling>MAX_SITE_JOBS) active=queued=cancelling=-1;
+        return "schema=ys-core-app-v1\napp=ultgram\nwall_ms="+System.currentTimeMillis()
+                +"\nelapsed_ms="+android.os.SystemClock.elapsedRealtime()
+                +"\nscope=selected_account_website_queue\nactive="+active
+                +"\nqueued="+queued+"\ncancelling="+cancelling
+                +"\nstrict_requested="+strictModeRequested()+"\n";
+    }
+
     public static String siteQueueSummary(int account) {
         StringBuilder text = new StringBuilder();
         for (SiteJob job : SITE_JOBS.values()) {

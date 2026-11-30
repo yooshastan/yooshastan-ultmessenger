@@ -173,6 +173,15 @@ public final class UltDownloadsActivity extends BaseFragment
                         showDownloadToast("Queue counts copied");
                     }
                 })
+                .setNegativeButton("Copy YS Core snapshot", (dialog, which) -> {
+                    android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                            activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Ultgram Core snapshot",
+                            com.yooshastan.ultmessenger.video.UltVideoAutoSave.coreSnapshot(currentAccount)));
+                        showDownloadToast("Redacted website queue snapshot copied");
+                    }
+                })
                 .setPositiveButton("OK", null));
     }
 
