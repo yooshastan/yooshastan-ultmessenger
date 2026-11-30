@@ -48,6 +48,8 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
     private static final int MAX_SITE_JOBS = 24;
     // Invalidate pending direct probes across strict-mode on/off transitions.
     private static final java.util.concurrent.atomic.AtomicLong DIRECT_EPOCH = new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicReference<HttpURLConnection> DIRECT_CONNECTION =
+            new java.util.concurrent.atomic.AtomicReference<>();
     private static final UltCoreRecent[] CORE_RECENT = new UltCoreRecent[UserConfig.MAX_ACCOUNT_COUNT];
     static { for(int a=0;a<CORE_RECENT.length;a++) CORE_RECENT[a]=new UltCoreRecent(); }
     private static final class SiteJob {
@@ -551,6 +553,13 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
     public static synchronized void cancelPendingForStrict() {
         if (!strictModeRequested()) return;
         DIRECT_EPOCH.incrementAndGet();
+        // Only one media worker can have a direct metadata probe active. Do not
+        // block the UI on a concurrent HTTP disconnect; DNS already in progress
+        // cannot be recalled. The epoch prevents further work after cancellation.
+        HttpURLConnection direct = DIRECT_CONNECTION.getAndSet(null);
+        if (direct != null) new Thread(() -> {
+            try { direct.disconnect(); } catch (RuntimeException ignored) { }
+        }, "UltgramDirectProbeCancel").start();
         for (SiteJob job : SITE_JOBS.values()) job.cancelled.set(true);
         UltExtractorMaintenance.cancelForStrict();
         UltVideoSiteDownloader.cancelAll();
@@ -613,6 +622,7 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
                     || !directAllowed(account, ownerId, epoch) || !visited.add(current)) return null;
             URL target = new URL(current);
             HttpURLConnection connection = (HttpURLConnection) target.openConnection();
+            DIRECT_CONNECTION.set(connection);
             try {
                 connection.setInstanceFollowRedirects(false);
                 connection.setConnectTimeout(8000);
@@ -654,6 +664,7 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
                 if (discovered == null) return null;
                 current = discovered;
             } finally {
+                DIRECT_CONNECTION.compareAndSet(connection, null);
                 connection.disconnect();
             }
         }
