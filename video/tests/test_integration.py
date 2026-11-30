@@ -164,7 +164,7 @@ class IntegrationTest(unittest.TestCase):
         menu = (base / "UltManualMediaMenu.java").read_text()
         self.assertIn("!manual && !isEnabled(account)", worker)
         self.assertIn("if (strictModeRequested())", worker)
-        self.assertIn("SITE_JOBS.size() >= MAX_SITE_JOBS", worker)
+        self.assertIn("IN_FLIGHT.size() >= MAX_SITE_JOBS", worker)
         self.assertIn("IN_FLIGHT.add(key)", worker)
         self.assertIn("0L, null, false, options, ownerId", worker)
         self.assertIn("!options.manual && !audioOnly && outgoingLink", site)
