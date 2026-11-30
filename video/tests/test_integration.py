@@ -219,6 +219,8 @@ class IntegrationTest(unittest.TestCase):
     def test_direct_probe_generation_and_account_isolation(self):
         worker = (ROOT / "video/src/com/yooshastan/ultmessenger/video/UltVideoAutoSave.java").read_text()
         self.assertIn("DIRECT_EPOCH.incrementAndGet()", worker)
+        self.assertIn("DIRECT_CONNECTION.getAndSet(null)", worker)
+        self.assertIn("DIRECT_CONNECTION.compareAndSet(connection, null)", worker)
         self.assertIn("epoch == DIRECT_EPOCH.get()", worker)
         self.assertIn("Probe probe = probe(url, account, ownerId, epoch)", worker)
         self.assertIn("if (enqueue(probe, key, ownerId, epoch) && directAllowed(account, ownerId, epoch))", worker)
