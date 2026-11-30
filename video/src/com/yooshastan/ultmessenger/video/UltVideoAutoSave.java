@@ -46,16 +46,19 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
     private final int account;
     private static final java.util.concurrent.ConcurrentHashMap<String, SiteJob> SITE_JOBS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final int MAX_SITE_JOBS = 24;
+    // Invalidate pending direct probes across strict-mode on/off transitions.
+    private static final java.util.concurrent.atomic.AtomicLong DIRECT_EPOCH = new java.util.concurrent.atomic.AtomicLong();
     private static final UltCoreRecent[] CORE_RECENT = new UltCoreRecent[UserConfig.MAX_ACCOUNT_COUNT];
     static { for(int a=0;a<CORE_RECENT.length;a++) CORE_RECENT[a]=new UltCoreRecent(); }
     private static final class SiteJob {
         final int account;
+        final long ownerId;
         final String key, source;
         final UltMediaOptions options;
         final java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
         volatile boolean running;
-        SiteJob(int account, String key, String source, UltMediaOptions options) {
-            this.account = account; this.key = key; this.source = source; this.options = options;
+        SiteJob(int account, long ownerId, String key, String source, UltMediaOptions options) {
+            this.account = account; this.ownerId = ownerId; this.key = key; this.source = source; this.options = options;
         }
     }
     // One retry ticket per account, memory only; never persist remote URLs.
@@ -181,22 +184,24 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
 
     /** Explicit, selected-account website queue snapshot; never exports jobs or identifiers. */
     public static String coreSnapshot(int account) {
+        final long ownerId = UserConfig.getInstance(account).getClientUserId();
         int active=0, queued=0, cancelling=0;
         for (SiteJob job : SITE_JOBS.values()) {
-            if (job.account != account) continue;
+            if (job.account != account || ownerId == 0 || job.ownerId != ownerId) continue;
             if (job.cancelled.get()) cancelling++;
             else if (job.running) active++;
             else queued++;
         }
         // Concurrent map iteration is not atomic. Reject impossible counts.
-        if (active+queued+cancelling>MAX_SITE_JOBS) active=queued=cancelling=-1;
+        if (ownerId == 0 || ownerId != UserConfig.getInstance(account).getClientUserId()
+                || active+queued+cancelling>MAX_SITE_JOBS) active=queued=cancelling=-1;
         final long now=android.os.SystemClock.elapsedRealtime();
         return "schema=ys-core-app-v2\napp=ultgram\nwall_ms="+System.currentTimeMillis()
                 +"\nelapsed_ms="+now
                 +"\nscope=selected_account_website_queue\nactive="+active
                 +"\nqueued="+queued+"\ncancelling="+cancelling
                 +"\nstrict_requested="+strictModeRequested()
-                +CORE_RECENT[account].fields(UserConfig.getInstance(account).getClientUserId(),now);
+                +CORE_RECENT[account].fields(active < 0 ? 0 : ownerId,now);
     }
 
     public static String siteQueueSummary(int account) {
@@ -245,7 +250,7 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
         if (!options.toChat && isQueued(key)) return "Already saved for this message and format";
         if (SITE_JOBS.size() >= MAX_SITE_JOBS) return "Site queue is full";
         if (!IN_FLIGHT.add(key)) return "Already queued";
-        SiteJob job = new SiteJob(account, key, UltVideoLinkRules.sourceCategory(url), options);
+        SiteJob job = new SiteJob(account, ownerId, key, UltVideoLinkRules.sourceCategory(url), options);
         SITE_JOBS.put(key, job);
         EXECUTOR.execute(() -> {
             final long coreStart=android.os.SystemClock.elapsedRealtime();
@@ -461,9 +466,11 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
             }
             String key = account + ":" + dialogId + ":" + owner.id + ":" + url;
             if (isQueued(key) || !IN_FLIGHT.add(key)) continue;
+            final long epoch = DIRECT_EPOCH.get();
             EXECUTOR.execute(() -> {
                 try {
-                    if (ownerId == 0 || ownerId != UserConfig.getInstance(account).getClientUserId()) return;
+                    if (ownerId == 0 || ownerId != UserConfig.getInstance(account).getClientUserId()
+                            || epoch != DIRECT_EPOCH.get()) return;
                     noteAttempt(account, url);
                     if (!isEnabled(account)) {
                         noteResult(account, "Skipped: automatic downloads OFF");
@@ -478,14 +485,15 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
                         noteResult(account, "Skipped: " + networkReason);
                         return;
                     }
-                    Probe probe = probe(url, account);
-                    if (probe == null || !isEnabled(account) || strictModeRequested()
-                            || !networkAllowed(account) || isQueued(key)) {
+                    Probe probe = probe(url, account, ownerId, epoch);
+                    if (!directAllowed(account, ownerId, epoch)) return;
+                    if (probe == null || isQueued(key)) {
                         noteResult(account, "No public direct video or OG metadata on this webpage; site extractor was not used");
                         return;
                     }
-                    enqueue(probe, key);
-                    noteResult(account, "Direct video queued in Downloads/Ultgram");
+                    if (enqueue(probe, key, ownerId, epoch)) {
+                        noteResult(account, "Direct video queued in Downloads/Ultgram");
+                    }
                 } catch (Exception ignored) {
                     noteResult(account, "Failed to process video URL");
                     // Never log chat URLs or query tokens.
@@ -541,6 +549,7 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
     /** Cancel incomplete owned external transfers on strict-mode activation. */
     public static synchronized void cancelPendingForStrict() {
         if (!strictModeRequested()) return;
+        DIRECT_EPOCH.incrementAndGet();
         for (SiteJob job : SITE_JOBS.values()) job.cancelled.set(true);
         UltExtractorMaintenance.cancelForStrict();
         UltVideoSiteDownloader.cancelAll();
@@ -584,11 +593,18 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
         return connection.getContentLengthLong();
     }
 
-    private static Probe probe(String original, int account) throws Exception {
+    private static boolean directAllowed(int account, long ownerId, long epoch) {
+        return epoch == DIRECT_EPOCH.get() && ownerId != 0
+                && ownerId == UserConfig.getInstance(account).getClientUserId()
+                && siteBlockReason(account) == null;
+    }
+
+    private static Probe probe(String original, int account, long ownerId, long epoch) throws Exception {
         String current = original;
         Set<String> visited = new HashSet<>();
         for (int step = 0; step < 5; step++) {
-            if (siteBlockReason(account) != null || !publicHost(current) || !visited.add(current)) return null;
+            if (!directAllowed(account, ownerId, epoch) || !publicHost(current)
+                    || !directAllowed(account, ownerId, epoch) || !visited.add(current)) return null;
             URL target = new URL(current);
             HttpURLConnection connection = (HttpURLConnection) target.openConnection();
             try {
@@ -597,7 +613,7 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
                 connection.setReadTimeout(8000);
                 connection.setRequestProperty("Range", "bytes=0-65535");
                 connection.setRequestProperty("Accept", "video/*,text/html;q=0.8,*/*;q=0.1");
-                if (siteBlockReason(account) != null) return null;
+                if (!directAllowed(account, ownerId, epoch)) return null;
                 int code = connection.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                     String location = connection.getHeaderField("Location");
@@ -621,7 +637,7 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
                 try (InputStream stream = connection.getInputStream()) {
                     byte[] buffer = new byte[4096];
                     while (bytes.size() < 65536) {
-                        if (siteBlockReason(account) != null) return null;
+                        if (!directAllowed(account, ownerId, epoch)) return null;
                         int read = stream.read(buffer, 0, Math.min(buffer.length, 65536 - bytes.size()));
                         if (read == -1) break;
                         bytes.write(buffer, 0, read);
@@ -646,12 +662,11 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
         return preferences().getStringSet("seen", Collections.emptySet()).contains(fingerprint(key));
     }
 
-    private void enqueue(Probe video, String key) {
+    private boolean enqueue(Probe video, String key, long ownerId, long epoch) {
         synchronized (UltVideoAutoSave.class) {
         Context context = ApplicationLoader.applicationContext;
         DownloadManager dm = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
-        if (dm == null) return;
-        if (strictModeRequested() || !isEnabled(account) || !networkAllowed(account)) return;
+        if (dm == null || !directAllowed(account, ownerId, epoch) || isQueued(key)) return false;
         String extension = video.mime.contains("webm") ? ".webm"
                 : video.mime.contains("quicktime") ? ".mov"
                 : video.mime.contains("3gpp") ? ".3gp"
@@ -666,8 +681,9 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
                 .setAllowedOverRoaming(false)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
         request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Ultgram/" + name);
+        if (!directAllowed(account, ownerId, epoch)) return false;
         long downloadId = dm.enqueue(request);
-        if (downloadId <= 0) return;
+        if (downloadId <= 0) return false;
         synchronized (UltVideoAutoSave.class) {
             Set<String> seen = new HashSet<>(preferences().getStringSet("seen", Collections.emptySet()));
             if (seen.size() >= 1000) seen.clear();
@@ -679,6 +695,7 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
                     .putStringSet("owned_ids", owned)
                     .putInt(setting("queued", account), queuedCount(account) + 1).apply();
         }
+        return true;
         }
     }
 }
