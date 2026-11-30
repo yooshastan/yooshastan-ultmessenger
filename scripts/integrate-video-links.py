@@ -131,6 +131,7 @@ def integrate(root: Path) -> None:
     source = Path(__file__).resolve().parents[1] / SOURCE
     models = {name: (source / name).read_bytes()
               for name in ("UltVideoLinkRules.java", "UltVideoAutoSave.java", "UltVideoSiteDownloader.java",
+                           "UltResearchRecorder.java", "UltResearchRecord.java", "UltResearchBuild.java", "ResearchRetention.java",
                            "UltVideoChatPost.java", "UltVideoFailure.java", "UltExtractorPolicy.java",
                            "UltExtractorMaintenance.java", "UltMediaOptions.java", "UltManualMediaMenu.java", "UltChatMediaDraft.java")}
     install_icons(root)

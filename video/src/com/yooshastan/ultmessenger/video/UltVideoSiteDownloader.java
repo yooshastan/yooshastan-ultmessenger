@@ -135,6 +135,8 @@ public final class UltVideoSiteDownloader {
         String stage = "initialization";
         final AtomicLong lastProgress = new AtomicLong(0L);
         final AtomicLong lastProgressDisplayed = new AtomicLong(-1L);
+        UltResearchRecorder.Job research = UltResearchRecorder.begin(context);
+        boolean researchCompleted = false;
         try {
             if (stopBeforeWork(account, stopped, stopReason, options, ownerId, requestCancelled)) return false;
             // The Android library contains its own Python/yt-dlp and FFmpeg runtimes.
@@ -285,6 +287,7 @@ public final class UltVideoSiteDownloader {
                         : !outgoingLink ? "Incoming link: local save only"
                         : "Automatic chat posting OFF; local save only");
             }
+            researchCompleted = true;
             return true;
         } catch (LinkageError failure) {
             // Initialization/linkage failures must not terminate the messenger.
@@ -305,7 +308,10 @@ public final class UltVideoSiteDownloader {
             OWNERS.remove(processId);
             ACTIVE.remove(processId);
             STOP_REASONS.remove(processId);
-            try { removeTree(work); } finally { UltExtractorMaintenance.endDownload(); }
+            try { removeTree(work); } finally {
+                try { UltExtractorMaintenance.endDownload(); }
+                finally { UltResearchRecorder.finish(research, researchCompleted); }
+            }
         }
     }
 
