@@ -206,8 +206,9 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
 
     public static String siteQueueSummary(int account) {
         StringBuilder text = new StringBuilder();
+        final long ownerId = UserConfig.getInstance(account).getClientUserId();
         for (SiteJob job : SITE_JOBS.values()) {
-            if (job.account != account) continue;
+            if (job.account != account || ownerId == 0 || job.ownerId != ownerId) continue;
             if (text.length() > 0) text.append('\n');
             text.append(job.cancelled.get() ? "Cancelling" : job.running ? "Active" : "Queued")
                     .append(" · ").append(job.source).append(" · ").append(job.options.variant())
@@ -248,7 +249,7 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
         if (options.directChatPost() && UltVideoChatPost.alreadyRequested(UltVideoChatPost.handoffKey(account, ownerId, dialogId, original.id, url, options)))
             return "Media already queued for this link and format; check chat delivery";
         if (!options.toChat && isQueued(key)) return "Already saved for this message and format";
-        if (SITE_JOBS.size() >= MAX_SITE_JOBS) return "Site queue is full";
+        if (IN_FLIGHT.size() >= MAX_SITE_JOBS) return "Media queue is full";
         if (!IN_FLIGHT.add(key)) return "Already queued";
         SiteJob job = new SiteJob(account, ownerId, key, UltVideoLinkRules.sourceCategory(url), options);
         SITE_JOBS.put(key, job);
@@ -465,8 +466,8 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
                 continue;
             }
             String key = account + ":" + dialogId + ":" + owner.id + ":" + url;
-            if (isQueued(key) || !IN_FLIGHT.add(key)) continue;
             final long epoch = DIRECT_EPOCH.get();
+            if (!reserveDirect(account, ownerId, epoch, key)) continue;
             EXECUTOR.execute(() -> {
                 try {
                     if (ownerId == 0 || ownerId != UserConfig.getInstance(account).getClientUserId()
@@ -491,11 +492,11 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
                         noteResult(account, "No public direct video or OG metadata on this webpage; site extractor was not used");
                         return;
                     }
-                    if (enqueue(probe, key, ownerId, epoch)) {
+                    if (enqueue(probe, key, ownerId, epoch) && directAllowed(account, ownerId, epoch)) {
                         noteResult(account, "Direct video queued in Downloads/Ultgram");
                     }
                 } catch (Exception ignored) {
-                    noteResult(account, "Failed to process video URL");
+                    if (directAllowed(account, ownerId, epoch)) noteResult(account, "Failed to process video URL");
                     // Never log chat URLs or query tokens.
                 } finally {
                     IN_FLIGHT.remove(key);
@@ -591,6 +592,11 @@ public final class UltVideoAutoSave implements NotificationCenter.NotificationCe
             catch (NumberFormatException ignored) { return -1; }
         }
         return connection.getContentLengthLong();
+    }
+
+    private static synchronized boolean reserveDirect(int account, long ownerId, long epoch, String key) {
+        return directAllowed(account, ownerId, epoch) && IN_FLIGHT.size() < MAX_SITE_JOBS
+                && !isQueued(key) && IN_FLIGHT.add(key);
     }
 
     private static boolean directAllowed(int account, long ownerId, long epoch) {
