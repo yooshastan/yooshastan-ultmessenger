@@ -210,7 +210,7 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_foss_release_pipeline.py' -v
 
       - name: Beta 3.4.9+ — shared sanitizer and downloader contracts
-        if: github.ref == 'refs/heads/feature/beta03-4-9-extractor-maintenance' || github.head_ref == 'feature/beta03-4-9-extractor-maintenance' || github.ref == 'refs/heads/feature/beta03-4-10-extractor-updater' || github.head_ref == 'feature/beta03-4-10-extractor-updater' || github.ref == 'refs/heads/feature/beta03-4-11-media-controls' || github.head_ref == 'feature/beta03-4-11-media-controls' || github.ref == 'refs/heads/feature/beta03-4-12-manual-media' || github.head_ref == 'feature/beta03-4-12-manual-media' || github.ref == 'refs/heads/feature/beta03-4-13-chat-attachments' || github.head_ref == 'feature/beta03-4-13-chat-attachments' || github.ref == 'refs/heads/feature/beta03-4-14-unified-video-post' || github.head_ref == 'feature/beta03-4-14-unified-video-post' || github.ref == 'refs/heads/feature/beta03-4-15-release-candidate' || github.head_ref == 'feature/beta03-4-15-release-candidate' || github.ref == 'refs/heads/feature/beta03-4-16-audio-release-candidate' || github.head_ref == 'feature/beta03-4-16-audio-release-candidate' || github.ref == 'refs/heads/feature/beta03-4-17-audio-uri-fix' || github.head_ref == 'feature/beta03-4-17-audio-uri-fix' || github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/feature/beta03-4-9-extractor-maintenance' || github.head_ref == 'feature/beta03-4-9-extractor-maintenance' || github.ref == 'refs/heads/feature/beta03-4-10-extractor-updater' || github.head_ref == 'feature/beta03-4-10-extractor-updater' || github.ref == 'refs/heads/feature/beta03-4-11-media-controls' || github.head_ref == 'feature/beta03-4-11-media-controls' || github.ref == 'refs/heads/feature/beta03-4-12-manual-media' || github.head_ref == 'feature/beta03-4-12-manual-media' || github.ref == 'refs/heads/feature/beta03-4-13-chat-attachments' || github.head_ref == 'feature/beta03-4-13-chat-attachments' || github.ref == 'refs/heads/feature/beta03-4-14-unified-video-post' || github.head_ref == 'feature/beta03-4-14-unified-video-post' || github.ref == 'refs/heads/feature/beta03-4-15-release-candidate' || github.head_ref == 'feature/beta03-4-15-release-candidate' || github.ref == 'refs/heads/feature/beta03-4-16-audio-release-candidate' || github.head_ref == 'feature/beta03-4-16-audio-release-candidate' || github.ref == 'refs/heads/feature/beta03-4-17-audio-uri-fix' || github.head_ref == 'feature/beta03-4-17-audio-uri-fix' || github.ref == 'refs/heads/feature/beta03-4-18-release-extractor-hotfix' || github.head_ref == 'feature/beta03-4-18-release-extractor-hotfix' || github.ref == 'refs/heads/main'
         shell: bash
         run: |
           set -euo pipefail
@@ -227,3 +227,24 @@ jobs:
           java -cp "$classes" UltExtractorPolicyTest
           javac -d "$classes" video/src/com/yooshastan/ultmessenger/video/UltMediaOptions.java video/tests/UltMediaOptionsTest.java
           java -cp "$classes" UltMediaOptionsTest
+
+      - name: YS Core 0.4.0 — fast source and JVM verification, no Android build
+        if: github.ref == 'refs/heads/feature/ys-core-040-activity' || github.head_ref == 'feature/ys-core-040-activity'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/integrate-video-links.py scripts/prepare-foss-unsigned-release.py
+          for suite in chat conversation settings proxy video; do
+            python3 -m unittest discover -s "$suite/tests" -p 'test_*.py' -v
+          done
+          classes="$(mktemp -d)"
+          trap 'rm -rf "$classes"' EXIT
+          javac -d "$classes" video/src/com/yooshastan/ultmessenger/video/UltCoreRecent.java video/tests/UltCoreRecentTest.java
+          java -cp "$classes" com.yooshastan.ultmessenger.video.UltCoreRecentTest
+          javac -d "$classes" video/src/com/yooshastan/ultmessenger/video/UltVideoFailure.java video/tests/UltVideoFailureTest.java
+          java -cp "$classes" UltVideoFailureTest
+          javac -d "$classes" settings/src/com/yooshastan/ultmessenger/settings/UltLinkSanitizerPolicy.java video/src/com/yooshastan/ultmessenger/video/UltVideoLinkRules.java settings/tests/UltLinkSanitizerPolicyTest.java video/tests/UltVideoLinkRulesTest.java
+          java -cp "$classes" UltLinkSanitizerPolicyTest
+          java -cp "$classes" UltVideoLinkRulesTest
+          javac -d "$classes" video/src/com/yooshastan/ultmessenger/video/UltExtractorPolicy.java video/tests/UltExtractorPolicyTest.java
+          java -cp "$classes" UltExtractorPolicyTest

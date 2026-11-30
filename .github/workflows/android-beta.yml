@@ -1,10 +1,10 @@
-name: Ultgram Beta 3.4.17 Audio URI Fix FOSS ARM64
+name: Ultgram Beta 3.4.21 Consolidated Standalone Preparation FOSS ARM64
 
 # One batched native APK for the combined beta 0.1–0.3 internal candidate.
 # Preflight: broad owned-settings and native proxy source contracts passed. Ordinary source commits run fast checks only.
 on:
   push:
-    branches: [feature/beta01-privacy-media, feature/beta01-quality-trim, feature/beta01-navigation-message-polish, feature/auto-video-link-downloads]
+    branches: [feature/beta01-privacy-media, feature/beta01-quality-trim, feature/beta01-navigation-message-polish, feature/auto-video-link-downloads, feature/ys-core-030-diagnostics]
     paths:
       - '.github/workflows/android-beta.yml'
       - 'video/**'
@@ -16,6 +16,7 @@ on:
       - 'settings/tests/test_link_sanitizer_integration.py'
       - 'settings/src/com/yooshastan/ultmessenger/settings/UltSettingsActivity.java'
       - 'settings/src/com/yooshastan/ultmessenger/settings/UltVideoLinksSettingsActivity.java'
+      - 'settings/src/com/yooshastan/ultmessenger/settings/UltDownloadsActivity.java'
       - 'settings/tests/test_integration.py'
       - 'scripts/integrate-ult-settings.py'
       - 'tests/test_beta01_privacy_media.py'
@@ -32,6 +33,8 @@ permissions:
 
 jobs:
   build:
+    # This integration uses one unsigned release build, not a second debug APK.
+    if: github.ref != 'refs/heads/feature/ys-core-040-activity'
     name: ${{ matrix.variant }} ARM64 debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -170,6 +173,8 @@ jobs:
           java -cp /tmp/ult-video-link-classes UltVideoLinkRulesTest
           javac -d /tmp/ult-video-link-classes video/src/com/yooshastan/ultmessenger/video/UltVideoFailure.java video/tests/UltVideoFailureTest.java
           java -cp /tmp/ult-video-link-classes UltVideoFailureTest
+          javac -d /tmp/ult-video-link-classes video/src/com/yooshastan/ultmessenger/video/UltCoreRecent.java video/tests/UltCoreRecentTest.java
+          java -cp /tmp/ult-video-link-classes com.yooshastan.ultmessenger.video.UltCoreRecentTest
           javac -d /tmp/ult-video-link-classes video/src/com/yooshastan/ultmessenger/video/UltExtractorPolicy.java video/tests/UltExtractorPolicyTest.java
           java -cp /tmp/ult-video-link-classes UltExtractorPolicyTest
           javac -d /tmp/ult-video-link-classes video/src/com/yooshastan/ultmessenger/video/UltMediaOptions.java video/tests/UltMediaOptionsTest.java
@@ -247,7 +252,7 @@ jobs:
           set -euo pipefail
           if [[ "${{ matrix.variant }}" == 'foss' ]]; then
             cd .work/mercurygram-upstream
-            ./gradlew :TMessagesProj_App:assembleAfatFdArm64Debug -PMG_BUILD_TAG=16.0.0.0.10 -PMG_BETA_VERSION_CODE=7183033 -PMG_BETA_VERSION_NAME=16.0.0-beta03.4.17 --no-daemon --console=plain
+            ./gradlew :TMessagesProj_App:assembleAfatFdArm64Debug -PMG_BUILD_TAG=16.0.0.0.10 -PMG_BETA_VERSION_CODE=7183037 -PMG_BETA_VERSION_NAME=16.0.0-beta03.4.21 --no-daemon --console=plain
           else
             cd .work/telegram-upstream
             ./gradlew :TMessagesProj_App:assembleAfatDebug --no-daemon --console=plain

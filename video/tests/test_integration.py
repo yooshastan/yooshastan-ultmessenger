@@ -19,6 +19,7 @@ class IntegrationTest(unittest.TestCase):
         app.write_text("before\n" + module.APP_ANCHOR + "after\n")
         strict.write_text("before\n" + module.STRICT_ANCHOR + "after\n")
         gradle.write_text("dependencies {\n" + module.GRADLE_ANCHOR + "}\n")
+        (root / module.PROGUARD).write_text("# upstream rules\n")
         manifest.write_text("<manifest>" + module.MANIFEST_ANCHOR + "</application></manifest>")
         chat = root / module.CHAT
         chat.parent.mkdir(parents=True, exist_ok=True)
@@ -34,6 +35,9 @@ class IntegrationTest(unittest.TestCase):
             self.assertIn("cancelPendingForStrict", strict.read_text())
             self.assertIn("youtubedl-android:library:0.18.1", gradle.read_text())
             self.assertIn("extractNativeLibs", manifest.read_text())
+            rules = (root / module.PROGUARD).read_text()
+            self.assertIn("# upstream rules", rules)
+            self.assertEqual(rules.count("-keep class org.apache.commons.compress.archivers.zip.** { *; }"), 1)
             chat = (root / module.CHAT).read_text()
             for label in ("ULT: Download video to chat", "ULT: Download audio to chat", "ULT: Add media with options", "ULT: Save to device", "ULT: Copy sanitized link"):
                 self.assertIn(label, chat)
@@ -55,6 +59,36 @@ class IntegrationTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 module.integrate(root)
             self.assertEqual(app.read_bytes(), before)
+
+    def test_release_extractor_initialization_failure_is_contained(self):
+        base = ROOT / "video/src/com/yooshastan/ultmessenger/video"
+        updater = (base / "UltExtractorMaintenance.java").read_text()
+        site = (base / "UltVideoSiteDownloader.java").read_text()
+        self.assertIn("catch (LinkageError failure)", updater)
+        self.assertIn("catch (LinkageError failure)", site)
+        self.assertIn("if (runtimeLinkageFailed) return;", updater)
+        self.assertIn("catch (Exception | LinkageError ignored)", site)
+        self.assertIn("if (locked) LOCK.unlock();", updater)
+        self.assertIn("UltExtractorMaintenance.endDownload();", site)
+
+    def test_pinned_extractor_and_separate_chat_status(self):
+        base = ROOT / "video/src/com/yooshastan/ultmessenger/video"
+        policy = (base / "UltExtractorPolicy.java").read_text()
+        updater = (base / "UltExtractorMaintenance.java").read_text()
+        site = (base / "UltVideoSiteDownloader.java").read_text()
+        chat = (base / "UltVideoChatPost.java").read_text()
+        worker = (base / "UltVideoAutoSave.java").read_text()
+        self.assertIn(module.PINNED_EXTRACTOR_VERSION, policy)
+        self.assertIn(module.PINNED_EXTRACTOR_SHA256, policy)
+        self.assertIn("R.raw.ult_ytdlp_baseline", updater)
+        self.assertLess(site.index("UltExtractorMaintenance.ensureBaseline(context)"), site.index("new YoutubeDLRequest("))
+        self.assertIn("if (UltExtractorPolicy.meetsBaseline(current))", updater)
+        self.assertIn("UltExtractorPolicy.atomicMove(stage, live)", updater)
+        self.assertIn("if (value) edit.putBoolean", worker)
+        self.assertIn("delivery not yet confirmed", chat)
+        self.assertIn("noteChatResult(", chat)
+        self.assertIn("Automatic chat posting OFF; local save only", site)
+        self.assertIn("Incoming link: local save only", site)
 
     def test_site_controls_and_confirmed_history(self):
         base = ROOT / "video/src/com/yooshastan/ultmessenger/video"
@@ -120,7 +154,11 @@ class IntegrationTest(unittest.TestCase):
         self.assertIn('ticket.ownerId != UserConfig.getInstance(account).getClientUserId()', worker)
         self.assertIn('15L * 60 * 1000', worker)
         self.assertIn('!metadataProbeEnabled(account)) continue', worker)
-        self.assertIn('if (siteBlockReason(account) != null) return null', worker)
+        self.assertIn('if (!directAllowed(account, ownerId, epoch)) return null', worker)
+        direct_gate = worker.split("private static boolean directAllowed(", 1)[1].split("private static Probe probe(", 1)[0]
+        self.assertIn("siteBlockReason(account) == null", direct_gate)
+        self.assertIn("epoch == DIRECT_EPOCH.get()", direct_gate)
+        self.assertIn("ownerId == UserConfig.getInstance(account).getClientUserId()", direct_gate)
         self.assertIn('String[] names = {"Manager", "Preferences", "Automation", "Extractor", "History"}', ui)
 
     def test_manual_media_is_local_and_uses_shared_queue(self):
@@ -130,7 +168,7 @@ class IntegrationTest(unittest.TestCase):
         menu = (base / "UltManualMediaMenu.java").read_text()
         self.assertIn("!manual && !isEnabled(account)", worker)
         self.assertIn("if (strictModeRequested())", worker)
-        self.assertIn("SITE_JOBS.size() >= MAX_SITE_JOBS", worker)
+        self.assertIn("IN_FLIGHT.size() >= MAX_SITE_JOBS", worker)
         self.assertIn("IN_FLIGHT.add(key)", worker)
         self.assertIn("0L, null, false, options, ownerId", worker)
         self.assertIn("!options.manual && !audioOnly && outgoingLink", site)
@@ -181,6 +219,24 @@ class IntegrationTest(unittest.TestCase):
         self.assertIn("UltVideoChatPost.alreadyRequested", worker)
         self.assertIn("Download & send", menu)
         self.assertEqual(chat.count("SendMessagesHelper.prepareSendingVideo("), 1)
+
+    def test_direct_probe_generation_and_account_isolation(self):
+        worker = (ROOT / "video/src/com/yooshastan/ultmessenger/video/UltVideoAutoSave.java").read_text()
+        self.assertIn("DIRECT_EPOCH.incrementAndGet()", worker)
+        self.assertIn("DIRECT_CONNECTION.getAndSet(null)", worker)
+        self.assertIn("DIRECT_CONNECTION.compareAndSet(connection, null)", worker)
+        self.assertIn("epoch == DIRECT_EPOCH.get()", worker)
+        self.assertIn("Probe probe = probe(url, account, ownerId, epoch)", worker)
+        self.assertIn("if (enqueue(probe, key, ownerId, epoch) && directAllowed(account, ownerId, epoch))", worker)
+        self.assertIn("if (!reserveDirect(account, ownerId, epoch, key)) continue;", worker)
+        self.assertIn("IN_FLIGHT.size() < MAX_SITE_JOBS", worker)
+        self.assertIn("if (IN_FLIGHT.size() >= MAX_SITE_JOBS)", worker)
+        self.assertIn("if (!directAllowed(account, ownerId, epoch)) return false;", worker)
+        self.assertIn("job.ownerId != ownerId", worker)
+        self.assertIn("CORE_RECENT[account].fields(active < 0 ? 0 : ownerId,now)", worker)
+        snapshot = worker.split("public static String coreSnapshot(int account)", 1)[1].split("public static String siteQueueSummary", 1)[0]
+        for forbidden in ("job.key", "job.source", "job.options", "ownerId+", "ownerId +"):
+            self.assertNotIn(forbidden, snapshot)
 
     def test_outgoing_is_distinct_and_strict_mode_blocks(self):
         worker = (ROOT / "video/src/com/yooshastan/ultmessenger/video/UltVideoAutoSave.java").read_text()
