@@ -216,6 +216,19 @@ class IntegrationTest(unittest.TestCase):
         self.assertIn("Download & send", menu)
         self.assertEqual(chat.count("SendMessagesHelper.prepareSendingVideo("), 1)
 
+    def test_direct_probe_generation_and_account_isolation(self):
+        worker = (ROOT / "video/src/com/yooshastan/ultmessenger/video/UltVideoAutoSave.java").read_text()
+        self.assertIn("DIRECT_EPOCH.incrementAndGet()", worker)
+        self.assertIn("epoch == DIRECT_EPOCH.get()", worker)
+        self.assertIn("Probe probe = probe(url, account, ownerId, epoch)", worker)
+        self.assertIn("if (enqueue(probe, key, ownerId, epoch))", worker)
+        self.assertIn("if (!directAllowed(account, ownerId, epoch)) return false;", worker)
+        self.assertIn("job.ownerId != ownerId", worker)
+        self.assertIn("CORE_RECENT[account].fields(active < 0 ? 0 : ownerId,now)", worker)
+        snapshot = worker.split("public static String coreSnapshot(int account)", 1)[1].split("public static String siteQueueSummary", 1)[0]
+        for forbidden in ("job.key", "job.source", "job.options", "ownerId+", "ownerId +"):
+            self.assertNotIn(forbidden, snapshot)
+
     def test_outgoing_is_distinct_and_strict_mode_blocks(self):
         worker = (ROOT / "video/src/com/yooshastan/ultmessenger/video/UltVideoAutoSave.java").read_text()
         site = (ROOT / "video/src/com/yooshastan/ultmessenger/video/UltVideoSiteDownloader.java").read_text()
