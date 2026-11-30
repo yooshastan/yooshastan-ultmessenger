@@ -154,7 +154,11 @@ class IntegrationTest(unittest.TestCase):
         self.assertIn('ticket.ownerId != UserConfig.getInstance(account).getClientUserId()', worker)
         self.assertIn('15L * 60 * 1000', worker)
         self.assertIn('!metadataProbeEnabled(account)) continue', worker)
-        self.assertIn('if (siteBlockReason(account) != null) return null', worker)
+        self.assertIn('if (!directAllowed(account, ownerId, epoch)) return null', worker)
+        direct_gate = worker.split("private static boolean directAllowed(", 1)[1].split("private static Probe probe(", 1)[0]
+        self.assertIn("siteBlockReason(account) == null", direct_gate)
+        self.assertIn("epoch == DIRECT_EPOCH.get()", direct_gate)
+        self.assertIn("ownerId == UserConfig.getInstance(account).getClientUserId()", direct_gate)
         self.assertIn('String[] names = {"Manager", "Preferences", "Automation", "Extractor", "History"}', ui)
 
     def test_manual_media_is_local_and_uses_shared_queue(self):
