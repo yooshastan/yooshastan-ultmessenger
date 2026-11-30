@@ -1,10 +1,26 @@
-name: Ultgram Kernel Tunes research debug review
+name: Ultgram Beta 3.4.19 Media Regression Recovery FOSS ARM64
 
 # One batched native APK for the combined beta 0.1–0.3 internal candidate.
 # Preflight: broad owned-settings and native proxy source contracts passed. Ordinary source commits run fast checks only.
 on:
   push:
-    branches: [research/kernel-tunes-telemetry]
+    branches: [feature/beta01-privacy-media, feature/beta01-quality-trim, feature/beta01-navigation-message-polish, feature/auto-video-link-downloads]
+    paths:
+      - '.github/workflows/android-beta.yml'
+      - 'video/**'
+      - 'scripts/integrate-video-links.py'
+      - 'scripts/integrate-link-sanitizer.py'
+      - 'settings/src/com/yooshastan/ultmessenger/settings/UltLinkSanitizer.java'
+      - 'settings/src/com/yooshastan/ultmessenger/settings/UltLinkSanitizerPolicy.java'
+      - 'settings/tests/UltLinkSanitizerPolicyTest.java'
+      - 'settings/tests/test_link_sanitizer_integration.py'
+      - 'settings/src/com/yooshastan/ultmessenger/settings/UltSettingsActivity.java'
+      - 'settings/src/com/yooshastan/ultmessenger/settings/UltVideoLinksSettingsActivity.java'
+      - 'settings/tests/test_integration.py'
+      - 'scripts/integrate-ult-settings.py'
+      - 'tests/test_beta01_privacy_media.py'
+      - 'tests/test_beta_signing_prep.py'
+      - 'tests/test_beta03_combined.py'
   workflow_dispatch:
 
 concurrency:
@@ -50,11 +66,6 @@ jobs:
           fi
       - uses: android-actions/setup-android@v4
         if: steps.prerequisites.outputs.ready == 'true'
-      - name: Research encoder tests
-        run: |
-          mkdir -p /tmp/ult-research-classes
-          javac -d /tmp/ult-research-classes video/src/com/yooshastan/ultmessenger/video/UltResearchRecord.java video/tests/UltResearchRecordTest.java
-          java -cp /tmp/ult-research-classes com.yooshastan.ultmessenger.video.UltResearchRecordTest
       - name: Verify pinned locale, theme, proxy and chat tools
         if: steps.prerequisites.outputs.ready == 'true'
         run: |
@@ -227,9 +238,6 @@ jobs:
             python3 scripts/integrate-cache-limit.py "$source_dir"
             python3 scripts/integrate-native-strict.py "$source_dir"
             python3 scripts/integrate-video-links.py "$source_dir"
-            if [[ "$GITHUB_REF" == "refs/heads/research/kernel-tunes-telemetry" ]]; then
-              python3 scripts/enable-research-telemetry.py "$source_dir"
-            fi
             python3 scripts/integrate-screen-privacy.py "$source_dir"
           fi
       - name: Compile Pixel-compatible ARM64 debug APK
@@ -261,7 +269,7 @@ jobs:
             sha256sum ult-beta03-combined-foss-arm64-debug.apk > SHA256SUMS
           )
           {
-            printf '%s\n' "Candidate: Kernel Tunes local-only research debug review; not for installation before signing and upgrade checks"
+            printf '%s\n' "Candidate: Ultgram Beta 3.4.12: manual context media actions and shared queue; site compatibility requires on-device verification (INTERNAL debug APK; NOT public beta)"
             printf 'Repo: yooshastan/yooshastan-ultmessenger\n'
             printf 'Repo commit: %s\n' "$GITHUB_SHA"
             printf 'Pinned Mercurygram source: %s\n' "$(tr -d '\r\n ' < upstream/mercurygram.sha)"
@@ -283,7 +291,7 @@ jobs:
         if: steps.prerequisites.outputs.ready == 'true' && success()
         uses: actions/upload-artifact@v4
         with:
-          name: ultgram-kernel-tunes-research-debug-review-only
+          name: ult-beta03-combined-foss-android
           path: artifacts/*
           if-no-files-found: error
           retention-days: 30
