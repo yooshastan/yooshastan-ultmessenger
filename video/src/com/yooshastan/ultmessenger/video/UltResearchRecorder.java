@@ -25,6 +25,7 @@ final class UltResearchRecorder {
     static final class Job {
         final long start;
         int id; // worker only; zero if admission did not record
+        String session; // worker only; terminal cannot be attributed to a new segment
         Job(long start){this.start=start;}
     }
     static Job begin(Context context){
@@ -42,11 +43,15 @@ final class UltResearchRecorder {
                     build=android.os.Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;
                     if(build<=0){disabled=true;return;}
                     session=UUID.randomUUID().toString();
-                    target=new File(dir,"ys-research.jsonl");
-                    try(FileOutputStream ignored=new FileOutputStream(target,false)){}
+                    target=ResearchRetention.rotate(dir);
                 }
-                if(disabled||jobs>=128)return;
-                j.id=++jobs;
+                if(disabled||target==null)return;
+                if(!new File(target.getParentFile(),"ys-research.enabled").isFile()){disabled=true;return;}
+                if(jobs>=128||seq>=255||target.length()>131072-4096){
+                    target=ResearchRetention.rotate(target.getParentFile());
+                    session=UUID.randomUUID().toString();jobs=0;seq=0;
+                }
+                j.session=session;j.id=++jobs;
                 if(!record(j,j.start,UltResearchRecord.Event.START,-1))j.id=0;
             });
             return j;
@@ -57,7 +62,8 @@ final class UltResearchRecorder {
         try{
             long now=SystemClock.elapsedRealtime();
             submit(()->{
-                if(j.id==0||disabled)return;
+                if(j.id==0||disabled||!session.equals(j.session))return;
+                if(!new File(target.getParentFile(),"ys-research.enabled").isFile()){disabled=true;return;}
                 record(j,now,completed?UltResearchRecord.Event.COMPLETE:UltResearchRecord.Event.INCOMPLETE,now-j.start);
             });
         }catch(RuntimeException ignored){}

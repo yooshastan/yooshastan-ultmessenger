@@ -56,6 +56,8 @@ jobs:
           mkdir -p /tmp/ult-research-classes
           javac -d /tmp/ult-research-classes video/src/com/yooshastan/ultmessenger/video/UltResearchRecord.java video/tests/UltResearchRecordTest.java
           java -cp /tmp/ult-research-classes com.yooshastan.ultmessenger.video.UltResearchRecordTest
+          javac -d /tmp/ult-research-classes video/src/com/yooshastan/ultmessenger/video/ResearchRetention.java video/tests/ResearchRetentionTest.java
+          java -cp /tmp/ult-research-classes com.yooshastan.ultmessenger.video.ResearchRetentionTest
       - name: Verify pinned locale, theme, proxy and chat tools
         if: steps.prerequisites.outputs.ready == 'true'
         run: |
